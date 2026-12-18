@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1
+# fmd-labs fork image: the upstream release image with only the backend binary rebuilt from this
+# branch. Frontend, embedded PostgreSQL, database clients, agent and SQLite reader binaries and
+# APP_VERSION stay byte-for-byte upstream's. See FORK.md.
+ARG UPSTREAM_IMAGE=docker.io/databasus/databasus:v3.81.0@sha256:61775dd34b4d6577ede1b2adeb70c89ed4c0802214c03569d7431c08f2b1c710
+
+FROM --platform=$BUILDPLATFORM docker.io/library/golang:1.27.5@sha256:69a66737734b5ce5a8fd0d5f4a6f2cfa052d4c5771d9617947b0603680551deb AS backend-build
+WORKDIR /app
+COPY backend/ ./
+ARG TARGETOS
+ARG TARGETARCH
+RUN --mount=type=cache,target=/root/.cache/go-build \
+  --mount=type=cache,target=/go/pkg/mod \
+  CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
+  go build -mod=readonly -o /app/main ./cmd/databasus
+
+FROM ${UPSTREAM_IMAGE}
+COPY --from=backend-build /app/main /app/main
+LABEL org.opencontainers.image.source="https://github.com/fmd-labs/databasus"
+LABEL org.opencontainers.image.description="Databasus with the fmd-labs fork patches (FORK.md)"

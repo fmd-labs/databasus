@@ -125,6 +125,11 @@ func (b *bucket) verifyProbe(ctx context.Context, client *minio.Client, probe pr
 	); err != nil {
 		return err
 	}
+	// R2 returns a version ID from PutObject but answers a read of that version with 501
+	// "versionId not implemented". It keeps one version per key, so read the key itself.
+	if b.isVerifiedCloudflareR2Endpoint(client) {
+		version = ""
+	}
 	if version == "" && b.inspectVersioning(ctx, client) != neverVersioned {
 		return errMissingProbeVersion
 	}

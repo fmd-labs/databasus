@@ -86,6 +86,13 @@ func (b *bucket) inspectVersioning(ctx context.Context, client *minio.Client) ve
 		return versioningUnknown
 	}
 
+	// Cloudflare R2 has no S3 object versioning, so a failed read cannot mean hidden versions exist.
+	// R2 rejects the presigned GetBucketVersioning ("X-Amz-Algorithm is unsupported for bucket
+	// versioning", 400), refuses it for bucket-scoped tokens (403) and does not implement
+	// ListObjectVersions (501). Without this, every deletion takes the version path and never finishes.
+	if b.isVerifiedCloudflareR2Endpoint(client) {
+		return neverVersioned
+	}
 	if errors.Is(err, errInspectionRefused) {
 		return inspectionRefused
 	}
@@ -94,6 +101,17 @@ func (b *bucket) inspectVersioning(ctx context.Context, client *minio.Client) ve
 		return neverVersioned
 	}
 	return versioningUnknown
+}
+
+func (b *bucket) isVerifiedCloudflareR2Endpoint(client *minio.Client) bool {
+	return !b.settings.IsSkipTLSVerify && isCloudflareR2Endpoint(client.EndpointURL())
+}
+
+// isCloudflareR2Endpoint matches the account endpoints of R2, including jurisdictions such as
+// <account>.eu.r2.cloudflarestorage.com and virtual-hosted bucket names in front of them.
+func isCloudflareR2Endpoint(endpoint *url.URL) bool {
+	return endpoint != nil && endpoint.Scheme == "https" &&
+		strings.HasSuffix(strings.ToLower(endpoint.Hostname()), ".r2.cloudflarestorage.com")
 }
 
 func (b *bucket) isVerifiedNeonEndpoint(client *minio.Client) bool {
